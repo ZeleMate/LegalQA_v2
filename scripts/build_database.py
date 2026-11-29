@@ -87,30 +87,22 @@ def create_tables_if_not_exist(engine):
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
 
         # Create documents table
-        conn.execute(
-            text(
-                """
+        conn.execute(text("""
             CREATE TABLE IF NOT EXISTS documents (
                 doc_id TEXT PRIMARY KEY,
                 source TEXT
             )
-        """
-            )
-        )
+        """))
 
         # Create chunks table with 768-dimensional embeddings
-        conn.execute(
-            text(
-                """
+        conn.execute(text("""
             CREATE TABLE IF NOT EXISTS chunks (
                 chunk_id TEXT PRIMARY KEY,
                 doc_id TEXT REFERENCES documents(doc_id),
                 text TEXT,
                 embedding vector(768)
             )
-        """
-            )
-        )
+        """))
 
         conn.commit()
     print("Tables created successfully.")
@@ -139,73 +131,6 @@ def create_schema_fresh(engine):
     except Exception as e:
         print(f"An error occurred during schema creation: {e}")
         sys.exit(1)
-
-
-def get_sample_chunks_from_batch(df_batch, sample_size=3):
-    """
-    Get a sample of chunk IDs from a specific batch to check if it's already processed
-    """
-    try:
-        sample_chunk_ids = df_batch["chunk_id"].dropna().head(sample_size).tolist()
-        return sample_chunk_ids
-    except Exception as e:
-        print(f"Error sampling batch: {e}")
-        return []
-
-
-def is_batch_processed(engine, sample_chunk_ids):
-    """
-    Check if a batch has been processed by looking for sample chunk IDs in the database
-    """
-    if not sample_chunk_ids:
-        return False
-
-    try:
-        with engine.connect() as conn:
-            placeholders = ",".join([":chunk_id_" + str(i) for i in range(len(sample_chunk_ids))])
-            params = {f"chunk_id_{i}": chunk_id for i, chunk_id in enumerate(sample_chunk_ids)}
-
-            query = f"SELECT COUNT(*) FROM chunks WHERE chunk_id IN ({placeholders})"  # nosec
-            result = conn.execute(text(query), params)
-            found_count = result.scalar()
-
-            # If we found most of the sample chunks, consider the batch processed
-            threshold = len(sample_chunk_ids) * 0.8  # 80% threshold
-            return found_count >= threshold
-    except Exception as e:
-        print(f"Error checking if batch is processed: {e}")
-        return False
-
-
-def get_last_processed_row_group(engine):
-    """Get the last successfully processed row group from database."""
-    try:
-        with engine.connect() as conn:
-            # Check if we have any data and try to determine last processed row group
-            result = conn.execute(text("SELECT COUNT(*) FROM chunks")).fetchone()
-            chunk_count = result[0] if result else 0
-
-            if chunk_count == 0:
-                return -1  # No data processed yet
-
-            # Estimate last row group based on chunk count
-            # Each row group has roughly 50k chunks
-            estimated_row_group = max(0, (chunk_count // 50000) - 1)
-            print(
-                f"Estimated last processed row group: {estimated_row_group} "
-                f"(based on {chunk_count} chunks)"
-            )
-            return estimated_row_group
-    except Exception as e:
-        print(f"Error determining last processed row group: {e}")
-        return -1
-
-
-def clean_memory():
-    """Force garbage collection and clean memory."""
-    print("Cleaning memory...")
-    gc.collect()
-    print("Memory cleaned.")
 
 
 def _safe_subprocess_run(cmd: list[str], timeout: int = 30) -> subprocess.CompletedProcess:
@@ -297,112 +222,6 @@ def cleanup_docker_container():
         return False
 
 
-def run_automated_full_process(
-    engine, parquet_path, batch_size=50, max_retries=3, total_row_groups=17
-):
-    """
-    Automatically runs the complete database building process with memory management.
-    """
-    print("🤖 AUTOMATIC DATABASE BUILDER MODE ACTIVATED")
-    print("=" * 60)
-
-    consecutive_failures = 0
-    max_consecutive_failures = 5
-
-    while True:
-        # Determine current progress
-        current_chunks = get_current_progress_count(engine)
-        current_row_group = max(0, current_chunks // 49000)
-
-        if current_row_group >= total_row_groups:
-            print("COMPLETE DATABASE BUILD FINISHED!")
-            print(f"Final chunk count: {current_chunks}")
-            break
-
-        session_groups = 1  # Always only 1 row group per session
-
-        print(f"\n🔄 SESSION: Row group {current_row_group + 1}/{total_row_groups}")
-        print(
-            f"📈 Progress: {current_row_group / total_row_groups * 100:.1f}% "
-            f"({current_chunks} chunk)"
-        )
-
-        retries = 0
-        session_success = False
-
-        while retries < max_retries and not session_success:
-            if retries > 0:
-                print(f"🔄 Retry {retries + 1}/{max_retries}")
-                cleanup_docker_container()
-                time.sleep(10)  # Wait for container to stabilize
-
-            # Check progress before session
-            chunks_before = get_current_progress_count(engine)
-
-            try:
-                # Run session
-                print(f"🚀 Starting: Row group {current_row_group + 1}, batch size: {batch_size}")
-                safe_insert_data(
-                    engine,
-                    parquet_path,
-                    batch_size,
-                    current_row_group,
-                    session_groups,
-                    auto_mode=True,
-                )
-
-                # Check progress after session
-                time.sleep(2)
-                chunks_after = get_current_progress_count(engine)
-                chunks_added = chunks_after - chunks_before
-
-                if chunks_added > 1000:  # Consider success if significant progress was made
-                    print(f"✅ Session success! +{chunks_added} chunk added")
-                    print(f"📊 Total chunks: {chunks_after}")
-                    session_success = True
-                    consecutive_failures = 0
-                    current_row_group += 1
-                else:
-                    raise Exception(f"Insufficient progress: +{chunks_added} chunk")
-
-            except Exception as e:
-                retries += 1
-                consecutive_failures += 1
-                print(f"❌ Session failed (attempt {retries}/{max_retries}): {str(e)[:200]}...")
-
-                if consecutive_failures >= max_consecutive_failures:
-                    print(f"💥 Too many consecutive failures ({consecutive_failures}). Stopping.")
-                    return False
-
-                if retries < max_retries:
-                    wait_time = min(30 * retries, 120)  # Exponential backoff, max 2 minutes
-                    print(f"⏱️  Waiting {wait_time} seconds...")
-                    time.sleep(wait_time)
-
-        if not session_success:
-            print(f"💥 Session permanently failed after {max_retries} attempts")
-            return False
-
-        # Short break between sessions
-        print("😴 5 second break before next session...")
-        time.sleep(5)
-
-    return True
-
-
-def restart_script_from_row_group(start_row_group, batch_size, max_row_groups_per_session=2):
-    """Restart the script from a specific row group."""
-    print(f"Next session would start from row group {start_row_group + 1}...")
-    print("Manual restart command:")
-    print(
-        f"docker exec legalqa_v2-app-1 python scripts/build_database.py "
-        f"--start-row-group {start_row_group} --batch-size {batch_size} "
-        f"--max-row-groups {max_row_groups_per_session}"
-    )
-    print("Exiting current session to allow manual restart...")
-    sys.exit(0)
-
-
 def safe_insert_data(engine, parquet_path, batch_size=1000):
     """
     Simplified, batch-based data import for sample workflow:
@@ -437,13 +256,11 @@ def safe_insert_data(engine, parquet_path, batch_size=1000):
                     doc_id = row["doc_id"]
                     source = "N/A"  # Default source
                     conn.execute(
-                        text(
-                            """
+                        text("""
                         INSERT INTO documents (doc_id, source)
                         VALUES (:doc_id, :source)
                         ON CONFLICT (doc_id) DO NOTHING
-                    """
-                        ),
+                    """),
                         {"doc_id": doc_id, "source": source},
                     )
 
@@ -464,14 +281,12 @@ def safe_insert_data(engine, parquet_path, batch_size=1000):
                         embedding = np.array(embedding_vector, dtype=np.float32)
                         embedding_str = "[" + ",".join(map(str, embedding)) + "]"
                         result = conn.execute(
-                            text(
-                                """
+                            text("""
                             INSERT INTO chunks (chunk_id, doc_id, text, embedding)
                             VALUES (:chunk_id, :doc_id, :text, CAST(:embedding_vec AS vector))
                             ON CONFLICT (chunk_id) DO NOTHING
                             RETURNING chunk_id
-                        """
-                            ),
+                        """),
                             {
                                 "chunk_id": chunk_id,
                                 "doc_id": doc_id,
@@ -538,15 +353,13 @@ def build_faiss_index(engine, output_dir, batch_size=10000):
 
             with engine.connect() as conn:
                 result = conn.execute(
-                    text(
-                        """
+                    text("""
                     SELECT chunk_id, embedding
                     FROM chunks
                     WHERE embedding IS NOT NULL
                     ORDER BY chunk_id
                     LIMIT :limit OFFSET :offset
-                """
-                    ),
+                """),
                     {"limit": batch_size, "offset": offset},
                 )
                 batch_results = result.fetchall()

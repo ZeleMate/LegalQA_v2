@@ -143,7 +143,7 @@ def validate_performance_configs():
         content = pyproject_path.read_text()
 
         # Check for performance dependencies
-        performance_deps = ["asyncpg", "aioredis", "prometheus-client"]
+        performance_deps = ["asyncpg", "redis", "prometheus-client"]
         missing_deps = []
 
         for dep in performance_deps:

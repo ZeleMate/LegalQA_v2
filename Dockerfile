@@ -50,7 +50,6 @@ RUN pip install --no-cache-dir \
     google-genai==3.6.1 \
     pgvector==0.5.1 \
     asyncpg==0.32.0 \
-    aioredis==2.0.1 \
     "redis[hiredis]==8.1.0" \
     "sqlalchemy[asyncio]==2.1.9" \
     prometheus-client==0.26.0 \
