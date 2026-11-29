@@ -342,35 +342,3 @@ class RerankingRetriever(BaseRetriever, BaseModel):
         Async interface for LCEL pipeline compatibility.
         """
         return await self._aget_relevant_documents_async(query)
-
-
-def initialize_retriever(
-    embeddings: GoogleGenerativeAIEmbeddings,
-    faiss_index: faiss.Index,
-    id_mapping: dict,
-    llm: ChatGoogleGenerativeAI,
-    reranker_prompt: PromptTemplate,
-    k_retriever: int = 25,
-    k_reranker: int = 5,
-) -> RerankingRetriever:
-    """
-    Initialize a new retriever with the given parameters.
-    """
-    # Create custom retriever
-    custom_retriever = CustomRetriever(
-        embeddings=embeddings,
-        faiss_index=faiss_index,
-        id_mapping=id_mapping,
-        k=k_retriever,
-    )
-
-    # Create reranking retriever
-    reranking_retriever = RerankingRetriever(
-        retriever=custom_retriever,
-        llm=llm,
-        reranker_prompt=reranker_prompt,
-        embeddings=embeddings,
-        k=k_reranker,
-    )
-
-    return reranking_retriever

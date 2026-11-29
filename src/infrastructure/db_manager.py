@@ -297,16 +297,3 @@ async def ensure_database_setup() -> None:
     """Ensure database is set up with proper indices."""
     db_manager = get_db_manager()
     await db_manager.optimize_database()
-
-
-# Context manager for database operations
-@asynccontextmanager
-async def database_session() -> AsyncGenerator[DatabaseManager, None]:
-    """Context manager for database operations."""
-    db = get_db_manager()
-    await db.initialize()
-    try:
-        yield db
-    finally:
-        # Connection cleanup is handled by the pool
-        pass
