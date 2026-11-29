@@ -1,7 +1,7 @@
 # Optimized Multi-stage Dockerfile for LegalQA
 
 # Build stage - Install dependencies
-FROM python:3.10-slim AS builder
+FROM python:3.14-slim AS builder
 
 # Set environment variables for build optimization
 ENV PYTHONDONTWRITEBYTECODE=1
@@ -32,33 +32,33 @@ COPY pyproject.toml .
 
 # Install all dependencies in one consolidated RUN command
 RUN pip install --no-cache-dir \
-    pandas==2.1.4 \
-    pyarrow==14.0.2 \
-    python-dotenv==1.0.0 \
-    fastapi==0.104.1 \
-    "uvicorn[standard]==0.24.0" \
-    psycopg2-binary==2.9.9 \
-    scikit-learn==1.3.2 \
-    numpy==1.24.3 \
-    faiss-cpu==1.7.4 \
-    sentence-transformers==2.2.2 \
-    langchain==0.1.0 \
-    langchain-openai==0.0.5 \
-    langchain-google-genai==0.0.6 \
-    langchain-core==0.1.10 \
-    langchain-community==0.0.10 \
-    google-genai==1.27.0 \
-    pgvector==0.2.3 \
-    asyncpg==0.29.0 \
+    pandas==3.1.1 \
+    pyarrow==26.0.1 \
+    python-dotenv==1.2.4 \
+    fastapi==0.165.0 \
+    "uvicorn[standard]==0.54.0" \
+    psycopg2-binary==2.9.13 \
+    scikit-learn==1.9.1 \
+    numpy==2.5.5 \
+    faiss-cpu==1.16.0 \
+    sentence-transformers==6.3.0 \
+    langchain==1.5.2 \
+    langchain-openai==1.8.5 \
+    langchain-google-genai==4.5.2 \
+    langchain-core==1.8.4 \
+    langchain-community==0.4.2 \
+    google-genai==3.6.1 \
+    pgvector==0.5.1 \
+    asyncpg==0.32.0 \
     aioredis==2.0.1 \
-    "redis[hiredis]==5.0.1" \
-    "sqlalchemy[asyncio]==2.0.23" \
-    prometheus-client==0.19.0 \
-    aioboto3==12.3.0 \
-    cachetools==5.3.2
+    "redis[hiredis]==8.1.0" \
+    "sqlalchemy[asyncio]==2.1.9" \
+    prometheus-client==0.26.0 \
+    aioboto3==15.5.0 \
+    cachetools==8.0.2
 
 # Production stage - Minimal runtime image
-FROM python:3.10-slim AS production
+FROM python:3.14-slim AS production
 
 # Runtime environment variables
 ENV PYTHONDONTWRITEBYTECODE=1
