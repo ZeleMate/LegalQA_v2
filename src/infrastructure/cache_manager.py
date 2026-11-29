@@ -4,7 +4,7 @@ import json
 import logging
 import pickle  # nosec
 from datetime import datetime, timedelta
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, cast
 
 import numpy as np
 
@@ -89,7 +89,8 @@ class CacheManager:
         # L2: Redis cache
         if self.redis:
             try:
-                cached_data = await self.redis.get(key)
+                # No decode_responses, so redis-py returns raw bytes.
+                cached_data = cast(Optional[bytes], await self.redis.get(key))
                 if cached_data:
                     # Handle both JSON and pickle formats
                     if cached_data.startswith(b"json:"):
