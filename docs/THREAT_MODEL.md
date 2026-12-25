@@ -1,4 +1,4 @@
-# Threat model — LegalQA_v2
+# Threat model for LegalQA_v2
 
 Living document. Update it when a new entry point, data store, external service is added. Last reviewed: _YYYY-MM-DD_.
 

@@ -11,7 +11,7 @@
 .vscode/*
 !.vscode/extensions.json
 
-# Virtualenvs (the CI tools in .github/tools have one too)
+# Virtualenvs (Copier's folder, .copier, has one too)
 .venv/
 
 # Claude Code personal files
@@ -233,4 +233,4 @@ test_run.log
 .coverage
 *.pyc
 # Keep last: template files that broad rules above (`.python-version`, `/*.json`) must not hide.
-!.github/tools/.python-version
+!.copier/.python-version
